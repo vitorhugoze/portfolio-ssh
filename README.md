@@ -23,17 +23,30 @@ go mod tidy
 mkdir -p .ssh
 ssh-keygen -t ed25519 -f .ssh/portfolio_ed25519 -N ""
 
-go run .
+go build -o portfolio-ssh .
+./portfolio-ssh
 
 # outro terminal:
 ssh -p 2222 -o StrictHostKeyChecking=no localhost
 ```
 
-## Docker
+## Deploy com systemd
+
+Use o arquivo `portfoliossh.service` na raiz do projeto como base.
+Copie-o para `/etc/systemd/system/portfoliossh.service` e ajuste o caminho do binário se necessário.
 
 ```bash
-docker build -t portfolio-ssh .
-docker run -d -p 2222:2222 portfolio-ssh
+sudo cp portfoliossh.service /etc/systemd/system/portfoliossh.service
+sudo systemctl daemon-reload
+sudo systemctl enable portfoliossh
+sudo systemctl start portfoliossh
+sudo systemctl status portfoliossh
+```
+
+Para logs:
+
+```bash
+journalctl -u portfoliossh -f
 ```
 
 ## Estrutura

@@ -1,0 +1,12 @@
+[Unit]
+Description=Portfolio SSH Service
+After=network.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/usr/local/bin
+ExecStart=/usr/local/bin/portfoliossh
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
