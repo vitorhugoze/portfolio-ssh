@@ -48,15 +48,3 @@ portfolio-ssh/
 ├── styles.go    # palette + lipgloss styles
 └── Dockerfile
 ```
-
-## Deploy (Oracle Cloud)
-
-1. Libere porta `2222` no Security List da VCN  
-2. `docker run -d -p 2222:2222 portfolio-ssh`  
-3. DNS: `vitorhugo.dev → IP da instância`  
-
-No HTML do portfólio, troque o comando curl por:
-
-```html
-<code><span class="text-hermes-accent">ssh</span> vitor@vitorhugo.dev</code>
-```
