@@ -27,6 +27,7 @@ const (
 	lvlData  logLevel = "DATA"
 	lvlWarn  logLevel = "WARN"
 	lvlSys   logLevel = "SYS "
+	lvlHigh  logLevel = "HIGH"
 	lvlBlank logLevel = "    "
 )
 
@@ -128,8 +129,8 @@ func identityLogLines() []logLine {
 		lb(),
 		ll(lvlSys, "process started — loading identity module"),
 		lb(),
-		ll(lvlInfo, kv("NAME", "VITOR HUGO ZEFERINO")),
-		ll(lvlInfo, kv("ROLE", "SOFTWARE ENGINEER")),
+		ll(lvlHigh, kv("NAME", "VITOR HUGO ZEFERINO")),
+		ll(lvlData, kv("ROLE", "SOFTWARE ENGINEER")),
 		ll(lvlInfo, kv("LOC", "BLUMENAU, BR")),
 		ll(lvlData, kv("MAIL", "VITORHUGOZEFERINO@HOTMAIL.COM")),
 		ll(lvlData, kv("CELL", "+55 47 992474906")),
@@ -164,7 +165,9 @@ func stackLogLines() []logLine {
 	for i, s := range skills {
 		bar := strings.Repeat("█", s.level) + strings.Repeat("░", 10-s.level)
 		lv := lvlInfo
-		if s.level >= 9 {
+		if s.level >= 10 {
+			lv = lvlHigh
+		} else if s.level >= 9 {
 			lv = lvlData
 		} else if s.level <= 6 {
 			lv = lvlWarn
@@ -249,7 +252,7 @@ func experienceLogLines() []logLine {
 		lb(),
 		ll(lvlSys, "loading work history..."),
 		lb(),
-		ll(lvlData, "ESQUEMÁTIKA                           2022.08 – PRESENT"),
+		ll(lvlHigh, "ESQUEMÁTIKA                           2022.08 – PRESENT"),
 		ll(lvlInfo, "Software Engineer · Full-time · Blumenau, BR"),
 		lb(),
 		ll(lvlInfo, "· Agente de IA multietapas para Business Intelligence"),
@@ -262,7 +265,7 @@ func experienceLogLines() []logLine {
 		lb(),
 		ll(lvlSys, "────────────────────────────────────────────────────"),
 		lb(),
-		ll(lvlData, "T-SYSTEMS                              9 MONTHS"),
+		ll(lvlHigh, "T-SYSTEMS                              9 MONTHS"),
 		ll(lvlInfo, "Specialized ERP Technical Support"),
 		lb(),
 		ll(lvlInfo, "· Diagnóstico de sistemas ERP embarcados em plantas"),
@@ -279,10 +282,10 @@ func educationLogLines() []logLine {
 		lb(),
 		ll(lvlData, "── ACADEMIC ──────────────────────────────────────"),
 		lb(),
-		ll(lvlInfo, "MBA EM ENGENHARIA DE SOFTWARE — USP"),
+		ll(lvlHigh, "MBA EM ENGENHARIA DE SOFTWARE — USP"),
 		ll(lvlWarn, "2024.10 — 2027.04 · status: IN_PROGRESS"),
 		lb(),
-		ll(lvlInfo, "ANÁLISE E DESENVOLVIMENTO DE SISTEMAS — ESTÁCIO"),
+		ll(lvlHigh, "ANÁLISE E DESENVOLVIMENTO DE SISTEMAS — ESTÁCIO"),
 		ll(lvlData, "2019.01 — 2022.06 · status: COMPLETED"),
 		lb(),
 		ll(lvlData, "── CERTIFICATIONS ────────────────────────────────"),

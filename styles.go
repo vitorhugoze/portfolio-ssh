@@ -41,6 +41,7 @@ var (
 	sLvlData = lipgloss.NewStyle().Foreground(clrLvlData).Bold(true)
 	sLvlWarn = lipgloss.NewStyle().Foreground(clrLvlWarn).Bold(true)
 	sLvlSys  = lipgloss.NewStyle().Foreground(clrLvlSys).Bold(true)
+	sLvlHigh = lipgloss.NewStyle().Foreground(clrAccent).Bold(true).Italic(true)
 	sTs      = lipgloss.NewStyle().Foreground(clrTs)
 	sLogText = lipgloss.NewStyle().Foreground(clrText)
 
@@ -67,8 +68,6 @@ var (
 			Bold(true)
 	sHintDesc = lipgloss.NewStyle().
 			Foreground(clrMuted)
-
-	// bar fill characters
 )
 
 func divider(w int) string {

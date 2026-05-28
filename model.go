@@ -31,6 +31,7 @@ type secState int
 
 const (
 	stateClosed secState = iota
+	stateScanning
 	stateDecoding
 	stateOpen
 )
@@ -39,7 +40,18 @@ type sectionEntry struct {
 	def     sectionDef
 	state   secState
 	glitch  glitchBlock
-	visible []string // plain strings during glitch decode
+	visible []string
+	scan    int // tick count for scanning animation
+}
+
+// ── Scan tick for section transitions ──────────────────────────────────────────
+
+type scanTickMsg struct{ id int }
+
+func scanTickCmd(id int) tea.Cmd {
+	return tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg {
+		return scanTickMsg{id: id}
+	})
 }
 
 // ── Blink msg ─────────────────────────────────────────────────────────────────
@@ -65,12 +77,14 @@ type rootModel struct {
 	height int
 	phase  phase
 	boot   bootModel
+	rain   *rainModel // matrix rain background
 
 	cursor   int
 	sections []sectionEntry
 	blink    bool
-	nowTime  time.Time // for the live timestamp in header
-	uptime   int       // seconds since menu started
+	nowTime  time.Time
+	uptime   int
+	stats    sysStats
 }
 
 func newRootModel(w, h int) rootModel {
@@ -79,11 +93,14 @@ func newRootModel(w, h int) rootModel {
 	for i, d := range defs {
 		entries[i] = sectionEntry{def: d, state: stateClosed}
 	}
+	r := newRainModel()
+	r.resize(w, h)
 	m := rootModel{
 		width:    w,
 		height:   h,
 		phase:    phaseBoot,
-		boot:     newBootModel(w),
+		boot:     newBootModel(w, h),
+		rain:     &r,
 		sections: entries,
 		nowTime:  time.Now(),
 	}
@@ -93,7 +110,7 @@ func newRootModel(w, h int) rootModel {
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 func (m rootModel) Init() tea.Cmd {
-	return m.boot.Init()
+	return tea.Batch(m.boot.Init(), m.rain.Init())
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
@@ -113,7 +130,6 @@ func (m rootModel) updateBoot(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case bootDoneMsg:
 		m.phase = phaseMenu
 		m.nowTime = time.Now()
-		// immediately open the first section
 		m, cmd := m.openSection(0)
 		return m, tea.Batch(cmd, blinkCmd(), tsTickCmd())
 
@@ -122,19 +138,36 @@ func (m rootModel) updateBoot(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if k.String() == "ctrl+c" || k.String() == "q" {
 			return m, tea.Quit
 		}
+		// Any other key skips the boot animation
+		m.phase = phaseMenu
+		m.nowTime = time.Now()
+		daemon := m.sections[0].def.daemon
+		m.stats.tick(1, daemon)
+		m, cmd := m.openSection(0)
+		return m, tea.Batch(cmd, blinkCmd(), tsTickCmd())
 	}
 
-	var cmd tea.Cmd
-	m.boot, cmd = m.boot.Update(msg)
-	return m, cmd
+	var bootCmd tea.Cmd
+	m.boot, bootCmd = m.boot.Update(msg)
+	var rainCmd tea.Cmd
+	*m.rain, rainCmd = m.rain.Update(msg)
+	return m, tea.Batch(bootCmd, rainCmd)
 }
 
 func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 
+	case rainTickMsg:
+		*m.rain, _ = m.rain.Update(msg)
+		return m, nil
+
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		m.rain.resize(m.width, m.height)
 
 	case blinkMsg:
 		m.blink = !m.blink
@@ -143,6 +176,8 @@ func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tsTickMsg:
 		m.nowTime = time.Now()
 		m.uptime++
+		daemon := m.sections[m.cursor].def.daemon
+		m.stats.tick(m.uptime, daemon)
 		return m, tsTickCmd()
 
 	case tea.KeyMsg:
@@ -156,6 +191,7 @@ func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor--
 				m.sections[prev].state = stateClosed
 				m.sections[prev].visible = nil
+				m.sections[prev].scan = 0
 				nm, cmd := m.openSection(m.cursor)
 				return nm, cmd
 			}
@@ -166,6 +202,7 @@ func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor++
 				m.sections[prev].state = stateClosed
 				m.sections[prev].visible = nil
+				m.sections[prev].scan = 0
 				nm, cmd := m.openSection(m.cursor)
 				return nm, cmd
 			}
@@ -173,6 +210,9 @@ func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case glitchTickMsg:
 		return m.handleGlitchTick(msg.id)
+
+	case scanTickMsg:
+		return m.handleScanTick(msg.id)
 	}
 
 	return m, nil
@@ -180,11 +220,59 @@ func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m rootModel) openSection(idx int) (rootModel, tea.Cmd) {
 	s := &m.sections[idx]
+	s.state = stateScanning
+	s.scan = 0
+	s.visible = nil
+	return m, scanTickCmd(idx)
+}
+
+func (m rootModel) handleScanTick(id int) (tea.Model, tea.Cmd) {
+	s := &m.sections[id]
+	if s.state != stateScanning {
+		return m, nil
+	}
+	s.scan++
+	if s.scan < 3 {
+		return m, scanTickCmd(id)
+	}
+
+	// scanning done — start decoding
 	lines := s.def.lines()
-	s.glitch = newGlitchBlock(idx, lines)
+	s.glitch = newGlitchBlock(id, lines)
 	s.visible = s.glitch.Lines()
 	s.state = stateDecoding
-	return m, glitchTickCmd(idx)
+	return m, glitchTickCmd(id)
+}
+
+func (m rootModel) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
+	ms, ok := msg.(tea.MouseMsg)
+	if !ok {
+		return m, nil
+	}
+	// Only react to left-click
+	if ms.Button != tea.MouseButtonLeft {
+		return m, nil
+	}
+
+	// Menu panel is first menuPanelWidth columns; sections start at y=4
+	if ms.X >= menuPanelWidth {
+		return m, nil
+	}
+	secIdx := ms.Y - 4
+	if secIdx < 0 || secIdx >= len(m.sections) {
+		return m, nil
+	}
+	if secIdx == m.cursor {
+		return m, nil
+	}
+
+	// Navigate to clicked section
+	prev := m.cursor
+	m.cursor = secIdx
+	m.sections[prev].state = stateClosed
+	m.sections[prev].visible = nil
+	m.sections[prev].scan = 0
+	return m.openSection(m.cursor)
 }
 
 func (m rootModel) handleGlitchTick(id int) (tea.Model, tea.Cmd) {
@@ -209,10 +297,9 @@ func (m rootModel) handleGlitchTick(id int) (tea.Model, tea.Cmd) {
 
 func (m rootModel) View() string {
 	if m.phase == phaseBoot {
-		return lipgloss.Place(m.width, m.height,
-			lipgloss.Center, lipgloss.Center,
-			m.boot.View(),
-		)
+		rainLines := m.rain.Render(m.width, m.height, 0.35)
+		content := m.boot.View()
+		return overlayOnRain(rainLines, content, m.width, m.height)
 	}
 	return m.viewSplit()
 }
@@ -260,6 +347,7 @@ func (m rootModel) viewSplit() string {
 	}
 
 	// ── footer ──
+	sb.WriteString(m.viewStatusBar())
 	sb.WriteString("\n")
 	sb.WriteString(divider(m.width))
 	sb.WriteString("\n")
@@ -356,15 +444,30 @@ func (m rootModel) renderContentPanel(width, height int) []string {
 	)
 
 	// content lines
+	scanDots := []string{"·", "··", "···", "····"}
+	scanState := scanDots[s.scan%len(scanDots)]
+
 	switch s.state {
+
+	case stateScanning:
+		scanLines := []string{
+			"",
+			sLvlSys.Render("[SYS ]  ") + sLogText.Render("scanning daemon "+s.def.daemon+"..."),
+			sDim.Render("        ") + sGreen.Render(scanState+" "+s.def.hint),
+			sDim.Render("        establishing connection "+scanState),
+			"",
+			sDim.Render("        " + s.def.daemon + " " + scanState),
+		}
+		for _, l := range scanLines {
+			lines = append(lines, l)
+		}
+
 	case stateDecoding:
-		// glitch lines — raw strings already contain [LEVEL] prefixes
 		for _, raw := range s.visible {
 			lines = append(lines, " "+raw)
 		}
 
 	case stateOpen:
-		// render full styled log lines without per-line timestamps
 		lls := s.def.logLines()
 		for _, l := range lls {
 			lines = append(lines, renderStyledLogLine(l, width))
@@ -401,6 +504,8 @@ func renderStyledLogLine(l logLine, width int) string {
 		lvlStr = sLvlWarn.Render("[WARN]")
 	case lvlSys:
 		lvlStr = sLvlSys.Render("[SYS ]")
+	case lvlHigh:
+		lvlStr = sLvlHigh.Render("[HIGHLIGHT]")
 	default:
 		lvlStr = sDim.Render("[    ]")
 	}
@@ -423,4 +528,8 @@ func (m rootModel) viewHints() string {
 		)
 	}
 	return "  " + strings.Join(parts, sDim.Render("  ·  ")) + "\n"
+}
+
+func (m rootModel) viewStatusBar() string {
+	return viewStatusBar(m.width, m.stats, m.blink, m.uptime)
 }
