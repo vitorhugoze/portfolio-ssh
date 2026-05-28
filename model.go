@@ -454,7 +454,7 @@ func (m rootModel) renderContentPanel(width, height int) []string {
 			"",
 			sLvlSys.Render("[SYS ]  ") + sLogText.Render("scanning daemon "+s.def.daemon+"..."),
 			sDim.Render("        ") + sGreen.Render(scanState+" "+s.def.hint),
-			sDim.Render("        establishing connection "+scanState),
+			sDim.Render("        establishing connection " + scanState),
 			"",
 			sDim.Render("        " + s.def.daemon + " " + scanState),
 		}
