@@ -158,55 +158,32 @@ func (r *rainModel) Render(width, height int, intensity float64) []string {
 //─ Helper to overlay centered content on a rain background ─────────────
 
 // overlayOnRain takes a rain background grid and a content string,
-// and overlays the content centered horizontally and vertically.
-// Content spaces show the rain underneath; non-space chars show content.
+// and overlays the content centered vertically.
+// Content lines completely cover rain on their row (no mixing on the same line).
+// Lines without content show the full rain background.
+// This avoids multi-byte vs visual-column misalignment bugs.
 func overlayOnRain(rainLines []string, content string, width, height int) string {
 	contentLines := strings.Split(content, "\n")
 
-	// Calculate centering offset
+	// Calculate vertical centering
 	cH := len(contentLines)
-	cW := 0
-	for _, l := range contentLines {
-		// strip ANSI to get visible width
-		plain := stripANSI(l)
-		if len(plain) > cW {
-			cW = len(plain)
-		}
-	}
-	if cW > width {
-		cW = width
-	}
 	if cH > height {
 		cH = height
 	}
 
 	offY := (height - cH) / 2
-	offX := (width - cW) / 2
 	if offY < 0 {
 		offY = 0
-	}
-	if offX < 0 {
-		offX = 0
 	}
 
 	var result strings.Builder
 	for y := 0; y < height; y++ {
 		if y >= offY && y-offY < len(contentLines) {
+			// Content line — no rain, just content (completely opaque)
 			cl := contentLines[y-offY]
-			plainLen := len(stripANSI(cl))
-			if offX > 0 {
-				// left margin: rain
-				result.WriteString(rainLines[y][:offX])
-			}
 			result.WriteString(cl)
-			rightStart := offX + plainLen
-			if rightStart < width {
-				rl := rainLines[y]
-				if rightStart < len(rl) {
-					result.WriteString(rl[rightStart:])
-				}
-			}
 		} else {
+			// No content here — show rain
 			result.WriteString(rainLines[y])
 		}
 		if y < height-1 {

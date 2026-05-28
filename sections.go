@@ -295,9 +295,9 @@ func educationLogLines() []logLine {
 		ll(lvlData, "· Transformer Models and BERT Model [2026.03]"),
 		lb(),
 		ll(lvlInfo, "LINKEDIN LEARNING"),
-		ll(lvlInfo, "· Integrando IA Generativa na Estratégia de Negócios"),
-		ll(lvlInfo, "· Técnicas Avançadas de Java"),
+		ll(lvlInfo, "· Integrando IA Generativa na Estratégia de Negócios [2026.05]"),
+		ll(lvlInfo, "· Técnicas Avançadas de Java [2026.05]"),
 		lb(),
-		ll(lvlSys, "education module OK — 2 degrees · 3 certs"),
+		ll(lvlSys, "education module OK — 2 degrees · 4 certs"),
 	}
 }

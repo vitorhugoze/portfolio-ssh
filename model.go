@@ -162,7 +162,27 @@ func (m rootModel) updateMenu(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseMsg:
-		return m.handleMouse(msg)
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			if m.cursor > 0 {
+				prev := m.cursor
+				m.cursor--
+				m.sections[prev].state = stateClosed
+				m.sections[prev].visible = nil
+				m.sections[prev].scan = 0
+				return m.openSection(m.cursor)
+			}
+		case tea.MouseButtonWheelDown:
+			if m.cursor < len(m.sections)-1 {
+				prev := m.cursor
+				m.cursor++
+				m.sections[prev].state = stateClosed
+				m.sections[prev].visible = nil
+				m.sections[prev].scan = 0
+				return m.openSection(m.cursor)
+			}
+		}
+		return m, nil
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -242,37 +262,6 @@ func (m rootModel) handleScanTick(id int) (tea.Model, tea.Cmd) {
 	s.visible = s.glitch.Lines()
 	s.state = stateDecoding
 	return m, glitchTickCmd(id)
-}
-
-func (m rootModel) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
-	ms, ok := msg.(tea.MouseMsg)
-	if !ok {
-		return m, nil
-	}
-	// Only react to left-click
-	if ms.Button != tea.MouseButtonLeft {
-		return m, nil
-	}
-
-	// Menu panel is first menuPanelWidth columns; sections start at y=4
-	if ms.X >= menuPanelWidth {
-		return m, nil
-	}
-	secIdx := ms.Y - 4
-	if secIdx < 0 || secIdx >= len(m.sections) {
-		return m, nil
-	}
-	if secIdx == m.cursor {
-		return m, nil
-	}
-
-	// Navigate to clicked section
-	prev := m.cursor
-	m.cursor = secIdx
-	m.sections[prev].state = stateClosed
-	m.sections[prev].visible = nil
-	m.sections[prev].scan = 0
-	return m.openSection(m.cursor)
 }
 
 func (m rootModel) handleGlitchTick(id int) (tea.Model, tea.Cmd) {
